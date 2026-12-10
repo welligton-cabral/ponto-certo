@@ -23,6 +23,11 @@ catalog:
 # publicada há mais de 2 semanas (2026-10-22). Remover quando o Prisma trouxer effect >=3.22.1. Story 1.5.
 overrides:
   '@prisma/config>effect': 3.22.4
+  # Correções de segurança em dependências transitivas (osv-scanner, 2026-12):
+  # cross-spawn GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f;
+  # minimatch GHSA-cf2h-pxjq-68xw.
+  'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
+  'minimatch@>=11.0.0 <11.0.12': 11.0.12
 
 onlyBuiltDependencies:
   - '@prisma/engines'
