@@ -140,7 +140,7 @@ describe('runCli (códigos de saída; D9)', () => {
     for (const argv of [[], ['--help'], ['tenant:delete']]) {
       const io = capture();
       await expect(runCli(argv, { output: io.output, env: {} })).resolves.toBe(EXIT_USAGE);
-      expect(io.stderr.join('')).toMatch(/Uso: pnpm --filter @pontocerto\/api cli/);
+      expect(io.stderr.join('')).toMatch(/Uso: pnpm --filter @ponto-certo\/api cli/);
     }
   });
 
