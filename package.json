@@ -1,0 +1,32 @@
+{
+  "name": "pontocerto",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @ponto-certo/api dev",
+    "dev:up": "docker compose up -d",
+    "dev:down": "docker compose down",
+    "db:migrate": "pnpm --filter @ponto-certo/api db:migrate",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "prettier --check . && pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm -r --if-present test:e2e",
+    "test:isolation": "pnpm -r --if-present test:isolation",
+    "test:coverage": "pnpm -r --if-present test:coverage",
+    "build": "pnpm -r build"
+  },
+  "devDependencies": {
+    "@ponto-certo/config-eslint": "workspace:*",
+    "@ponto-certo/config-typescript": "workspace:*",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,6 @@
+docs/
+.env.example
+pnpm-lock.yaml
+**/dist/
+**/.expo/
+**/generated/

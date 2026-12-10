@@ -1,0 +1,28 @@
+# Ambiente e segredos
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# Dependências
+node_modules/
+
+# Build e logs
+dist/
+build/
+*.log
+logs/
+
+# IDE e sistema
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+
+# Monorepo
+coverage/
+.expo/
+apps/api/src/generated/
+*.tsbuildinfo
+.pnpm-store/

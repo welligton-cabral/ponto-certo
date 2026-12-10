@@ -1,0 +1,34 @@
+{
+  "name": "@ponto-certo/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "App de ponto Ponto Certo (esqueleto Expo + Expo Router; sem funcionalidade no M1).",
+  "main": "expo-router/entry",
+  "scripts": {
+    "dev": "expo start",
+    "build": "expo export --platform android --output-dir dist",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "expo": "58.0.25",
+    "expo-constants": "58.0.16",
+    "expo-linking": "58.0.17",
+    "expo-router": "58.0.31",
+    "expo-status-bar": "58.0.5",
+    "react": "catalog:",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-screens": "4.30.1"
+  },
+  "devDependencies": {
+    "@ponto-certo/config-eslint": "workspace:*",
+    "@ponto-certo/config-typescript": "workspace:*",
+    "@types/react": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

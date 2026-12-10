@@ -1,0 +1,40 @@
+// Log de acesso a dados de clientes (Story 1.4; ADR-007 + Adendo A, L2/L5/L9).
+// O Prisma não modela particionamento, RLS, privilégios, CHECK nem trigger: tudo isso fica
+// no SQL da migração 20261117210000_access_logs. As partições mensais ficam no schema
+// app_partitions, fora de `schemas` do datasource, e não entram no diff do Prisma.
+
+/// Registro de acesso (append-only). Uma linha por resposta a requisição autenticada a
+/// rota /v1 (L1) e por execução da CLI `access-logs:query` (L6). Nunca recebe corpo,
+/// query string ou dado biométrico. Sem update/delete: privilégio e trigger (L9).
+model AccessLog {
+  id           String   @default(uuid(7)) @db.Uuid
+  /// Preenchido pela extensão TenantPrismaService (e, no banco, por
+  /// DEFAULT app.current_tenant_id()); nunca vem de entrada do cliente.
+  tenantId     String   @default(dbgenerated("app.current_tenant_id()")) @map("tenant_id") @db.Uuid
+  /// Chave de partição (mensal, UTC). Precisão de ms: coincide com o Date do JS (cursor, L7).
+  occurredAt   DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  requestId    String   @map("request_id")
+  /// user | client | platform (CHECK na migração).
+  actorType    String   @map("actor_type")
+  actorId      String   @map("actor_id")
+  clientId     String?  @map("client_id")
+  method       String
+  /// Template da rota (`/v1/employees/:id`), nunca a URL crua (L4).
+  route        String
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id") @db.Uuid
+  /// read | create | update | delete | export (CHECK na migração).
+  action       String
+  statusCode   Int      @map("status_code") @db.SmallInt
+  /// Endereço do socket (`req.ip`, trust proxy desligado até a 1.15; L5).
+  ip           String?  @db.Inet
+  /// Até 256 caracteres, sem caracteres de controle (CHECK na migração; L5).
+  userAgent    String?  @map("user_agent")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([occurredAt, id])
+  @@index([tenantId, occurredAt(sort: Desc)], map: "access_logs_tenant_time_idx")
+  @@map("access_logs")
+  @@schema("app")
+}

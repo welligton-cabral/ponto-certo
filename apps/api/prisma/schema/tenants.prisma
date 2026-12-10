@@ -1,0 +1,56 @@
+// Tenancy (Story 1.2, ADR-001). RLS, políticas, privilégios e app.current_tenant_id()
+// não são modelados pelo Prisma: ficam no SQL da migração 20261117120000_tenancy_base.
+
+enum TenantStatus {
+  active
+  suspended
+
+  @@map("tenant_status")
+  @@schema("app")
+}
+
+/// Empresa cliente; raiz do isolamento. Tabela global (sem tenant_id) com RLS
+/// ENABLE + FORCE: pontocerto_app/pontocerto_worker leem só a linha do próprio tenant do contexto.
+/// Escrita só pela CLI de provisionamento (pontocerto_ops, 1.3a) e pelo harness de testes.
+model Tenant {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  name      String
+  slug      String       @unique
+  status    TenantStatus @default(active)
+  isSandbox Boolean      @default(false) @map("is_sandbox")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  settings     TenantSettings?
+  /// Lados inversos das FKs do schema auth, exigidos pelo Prisma (ADR-002 Adendo A, D3).
+  /// Incluí-los pelo TenantPrismaService falha por privilégio (pontocerto_app sem acesso a auth).
+  userAccounts UserAccount[]
+  oauthClients OAuthClient[]
+  /// Registros de acesso do tenant (Story 1.4; ADR-007).
+  accessLogs   AccessLog[]
+  /// Unidades do tenant (Story 1.6; ADR-013).
+  units        Unit[]
+  /// Colaboradores do tenant (Story 1.7; ADR-013 Adendo A, E1).
+  employees    Employee[]
+
+  @@map("tenants")
+  @@schema("app")
+}
+
+/// Parâmetros por tenant (OQ-07: rate limit, usado na 1.5; OQ-13: carência de
+/// retenção biométrica 0–30 dias, usada na 1.13). Primeira tabela tenant-scoped.
+/// Overrides de rate limit: NULL = default do ambiente, senão 1 a 100 000 (CHECK e GRANT
+/// UPDATE por coluna para pontocerto_ops na migração 20261125120000_tenant_rate_limit_ops_update).
+model TenantSettings {
+  id                          String @id @default(uuid(7)) @db.Uuid
+  /// Preenchido pela extensão TenantPrismaService (e, no banco, por
+  /// DEFAULT app.current_tenant_id()); nunca vem de entrada do cliente.
+  tenantId                    String @unique @default(dbgenerated("app.current_tenant_id()")) @map("tenant_id") @db.Uuid
+  rateLimitTenantPerMin       Int?   @map("rate_limit_tenant_per_min")
+  rateLimitTokenPerMin        Int?   @map("rate_limit_token_per_min")
+  biometricRetentionGraceDays Int    @default(0) @map("biometric_retention_grace_days")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("tenant_settings")
+  @@schema("app")
+}

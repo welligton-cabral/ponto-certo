@@ -1,0 +1,29 @@
+{
+  "name": "@ponto-certo/config-eslint",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Flat config ESLint compartilhada (ESLint + typescript-eslint + Prettier).",
+  "exports": {
+    ".": "./index.js"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@eslint/js": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "typescript-eslint": "catalog:"
+  },
+  "peerDependencies": {
+    "eslint": "^9.39.0"
+  },
+  "devDependencies": {
+    "@ponto-certo/config-typescript": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

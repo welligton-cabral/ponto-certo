@@ -1,0 +1,34 @@
+// Unidades da empresa cliente (Story 1.6; OQ-08, OQ-27; ADR-013 C2, C3, C7, C8).
+// O Prisma não modela CHECK, RLS, política nem privilégio por coluna: tudo isso fica no SQL da
+// migração 20261125130000_units. Os nomes das constraints únicas são explícitos (map:) porque o
+// 409 de `externalId` é traduzido pelo nome da constraint (C2).
+
+/// Unidade (estabelecimento) do tenant. Não é dado pessoal. Sem exclusão física: `pontocerto_app`
+/// tem SELECT, INSERT e UPDATE só em name, external_id, status, inactivated_at e updated_at.
+model Unit {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  /// Preenchido pela extensão TenantPrismaService (e, no banco, por
+  /// DEFAULT app.current_tenant_id()); nunca vem de entrada do cliente.
+  tenantId      String    @default(dbgenerated("app.current_tenant_id()")) @map("tenant_id") @db.Uuid
+  /// 1 a 200 caracteres depois do trim; não único (OQ-45, OQ-48).
+  name          String
+  /// Id no sistema do cliente: 1 a 100 caracteres depois do trim, único por tenant entre
+  /// ativas e inativas (OQ-42, OQ-49).
+  externalId    String?   @map("external_id")
+  /// active | inactive (texto + CHECK, sem enum; C8). Muda só por rota de ação (C5).
+  status        String    @default("active")
+  inactivatedAt DateTime? @map("inactivated_at") @db.Timestamptz(3)
+  /// Gravados pelo serviço com o Clock (C8); o default do banco é só reserva.
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Colaboradores da unidade (Story 1.7; FK composta employees_tenant_id_unit_id_fkey).
+  employees Employee[]
+
+  /// Alvo da FK composta de employees (1.7) e índice do keyset `id ASC` (C1).
+  @@unique([tenantId, id], map: "units_tenant_id_id_key")
+  @@unique([tenantId, externalId], map: "units_tenant_id_external_id_key")
+  @@map("units")
+  @@schema("app")
+}

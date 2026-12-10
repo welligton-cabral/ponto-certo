@@ -1,0 +1,15 @@
+// Prisma 7: a URL de conexão vem de prisma.config.ts (datasource.url) e o client
+// usa o driver adapter @prisma/adapter-pg. Models ficam em arquivos *.prisma desta
+// pasta (multi-arquivo); todo model declara @@schema e @@map (ADR-001, Adendo A10).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // app: dados do produto (1.2); auth: servidor de autorização (1.3a, ADR-002 Adendo A).
+  // _prisma_migrations fica no schema padrão da URL (public).
+  schemas  = ["app", "auth"]
+}

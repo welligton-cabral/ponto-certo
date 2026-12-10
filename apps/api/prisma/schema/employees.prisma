@@ -1,0 +1,45 @@
+// Colaboradores do tenant (Story 1.7; OQ-08, OQ-27, OQ-52; ADR-013 C2, C3, C7, C8 e Adendo A,
+// E1, E2, E9). O Prisma não modela CHECK, RLS, política, privilégio por coluna nem índice
+// parcial: tudo isso fica no SQL da migração 20261125140000_employees. Os nomes das constraints
+// são explícitos (map:) porque o 409 de `externalId` é traduzido pelo nome da constraint (C2) e
+// o meta-teste de catálogo confere a FK composta pelo nome.
+
+/// @personal-data
+/// Colaborador (titular de dados pessoais: fullName, externalId, datas do vínculo; ADR-010,
+/// Completude). Sem exclusão física (OQ-08): pontocerto_app tem SELECT, INSERT e UPDATE só em
+/// unit_id, full_name, external_id, admission_date, termination_date, termination_recorded_at,
+/// status, inactivated_at e updated_at.
+model Employee {
+  id                    String    @id @default(uuid(7)) @db.Uuid
+  /// Preenchido pela extensão TenantPrismaService (e, no banco, por
+  /// DEFAULT app.current_tenant_id()); nunca vem de entrada do cliente.
+  tenantId              String    @default(dbgenerated("app.current_tenant_id()")) @map("tenant_id") @db.Uuid
+  /// Unidade do mesmo tenant (FK composta; ADR-001 item 5; ADR-013 C12).
+  unitId                String    @map("unit_id") @db.Uuid
+  /// 1 a 200 caracteres depois do trim; não único (OQ-58). Dado pessoal.
+  fullName              String    @map("full_name")
+  /// Id no sistema do cliente: 1 a 100 caracteres depois do trim, único por tenant (C3).
+  externalId            String?   @map("external_id")
+  /// Datas de calendário sem fuso (E2): gravadas e lidas em UTC (isoDateToDate/dateToIsoDate).
+  admissionDate         DateTime? @map("admission_date") @db.Date
+  /// Insumo do job de retenção (1.13); escrita só por PUT/DELETE .../termination (E3, E4).
+  terminationDate       DateTime? @map("termination_date") @db.Date
+  /// Instante do registro do desligamento (E9): interno, fora do contrato /v1.
+  terminationRecordedAt DateTime? @map("termination_recorded_at") @db.Timestamptz(3)
+  /// active | inactive (texto + CHECK, sem enum; C8). Muda só por rota de ação (C5).
+  status                String    @default("active")
+  inactivatedAt         DateTime? @map("inactivated_at") @db.Timestamptz(3)
+  /// Gravados pelo serviço com o Clock (C8); o default do banco é só reserva.
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  unit   Unit   @relation(fields: [tenantId, unitId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict, map: "employees_tenant_id_unit_id_fkey")
+
+  /// Alvo das FKs compostas de punches, biometric_templates e bases legais (1.8, 1.11, 1.12)
+  /// e índice do keyset `id ASC` (C1).
+  @@unique([tenantId, id], map: "employees_tenant_id_id_key")
+  @@unique([tenantId, externalId], map: "employees_tenant_id_external_id_key")
+  @@map("employees")
+  @@schema("app")
+}

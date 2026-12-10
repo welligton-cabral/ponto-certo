@@ -1,0 +1,13 @@
+diff --git a/apps/api/src/platform/database/tenant-scope.ts b/apps/api/src/platform/database/tenant-scope.ts
+index 6340557..4ea4ecf 100644
+--- a/apps/api/src/platform/database/tenant-scope.ts
++++ b/apps/api/src/platform/database/tenant-scope.ts
+@@ -39,7 +39,7 @@ const toArray = (value: unknown): unknown[] => {
+  */
+ export function withTenantWhere(where: unknown, field: string, tenantId: string): Args {
+   const base: Args = isRecord(where) ? where : {};
+-  return { ...base, AND: [...toArray(base.AND), { [field]: tenantId }] };
++  return { ...base, AND: [...toArray(base.AND)] }; // MUTAÇÃO M1: sem filtro de tenant
+ }
+ 
+ /** Valor escalar atribuído em `data` (`v` ou `{ set: v }`). */

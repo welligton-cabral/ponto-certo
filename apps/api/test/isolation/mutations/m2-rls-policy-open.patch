@@ -1,0 +1,17 @@
+diff --git a/apps/api/prisma/migrations/20261117120000_tenancy_base/migration.sql b/apps/api/prisma/migrations/20261117120000_tenancy_base/migration.sql
+index 5627508..ec5e20c 100644
+--- a/apps/api/prisma/migrations/20261117120000_tenancy_base/migration.sql
++++ b/apps/api/prisma/migrations/20261117120000_tenancy_base/migration.sql
+@@ -91,9 +91,10 @@ CREATE POLICY auth_read ON app.tenants FOR SELECT TO pontocerto_auth
+ 
+ ALTER TABLE app.tenant_settings ENABLE ROW LEVEL SECURITY;
+ ALTER TABLE app.tenant_settings FORCE ROW LEVEL SECURITY;
++-- MUTAÇÃO M2: política insegura (aberta a todos os tenants)
+ CREATE POLICY tenant_isolation ON app.tenant_settings TO pontocerto_app, pontocerto_worker
+-  USING (tenant_id = (SELECT app.current_tenant_id()))
+-  WITH CHECK (tenant_id = (SELECT app.current_tenant_id()));
++  USING (true)
++  WITH CHECK (true);
+ 
+ -- ---------------------------------------------------------------------------
+ -- Rollback (manual; o Prisma não executa "down"). Banco sem dados de cliente na 1.2.

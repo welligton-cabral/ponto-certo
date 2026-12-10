@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Ponto Certo",
+    "slug": "pontocerto",
+    "scheme": "pontocerto",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "platforms": ["android", "ios"],
+    "plugins": ["expo-router"]
+  }
+}

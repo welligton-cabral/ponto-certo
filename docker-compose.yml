@@ -1,0 +1,35 @@
+# Ambiente local (Story 1.1): PostgreSQL 17 + Valkey 8. Somente desenvolvimento.
+# Portas publicadas só em 127.0.0.1: o banco e o Valkey não ficam expostos na rede local.
+# As senhas abaixo são valores locais de desenvolvimento, não segredos.
+name: pontocerto
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: pontocerto
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_local_dev
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d pontocerto']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8
+    ports:
+      - '127.0.0.1:${VALKEY_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:

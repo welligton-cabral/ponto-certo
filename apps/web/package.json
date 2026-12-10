@@ -1,0 +1,31 @@
+{
+  "name": "@ponto-certo/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Painel web Ponto Certo (esqueleto React + Vite; sem funcionalidade no M1).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@ponto-certo/config-eslint": "workspace:*",
+    "@ponto-certo/config-typescript": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vite": "8.3.8",
+    "vitest": "catalog:"
+  }
+}

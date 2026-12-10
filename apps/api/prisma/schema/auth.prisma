@@ -1,0 +1,110 @@
+// Servidor de autorização (Story 1.3a; ADR-002 + Adendo A, D1/D3/D10/D11).
+// Schema `auth` global: sem tenant_id com RLS; isolado por privilégio (só pontocerto_auth lê e,
+// para provisionar, pontocerto_ops insere). O campo de tenant chama-se `ownerTenantId` (coluna
+// tenant_id), nunca `tenantId`: assim estes models ficam fora da classificação
+// tenant-scoped da ADR-001 (tenant-models.ts) sem allowlist de exceção (D3).
+// Privilégios, CHECKs e REVOKEs ficam no SQL da migração 20261117180000_auth_schema_and_ops_grants.
+
+enum UserAccountRole {
+  tenant_admin
+
+  @@map("user_account_role")
+  @@schema("auth")
+}
+
+/// invited: criada pela CLI, sem senha (1.3a); active/disabled: a partir da 1.3b (D10).
+enum UserAccountStatus {
+  invited
+  active
+  disabled
+
+  @@map("user_account_status")
+  @@schema("auth")
+}
+
+enum OAuthClientKind {
+  public
+  confidential
+
+  @@map("oauth_client_kind")
+  @@schema("auth")
+}
+
+enum OAuthClientStatus {
+  active
+  disabled
+
+  @@map("oauth_client_status")
+  @@schema("auth")
+}
+
+/// Conta humana do tenant (M1: só tenant_admin). E-mail único global (login antes de
+/// conhecer o tenant), gravado normalizado em minúsculas pela CLI.
+model UserAccount {
+  id                     String            @id @default(uuid(7)) @db.Uuid
+  ownerTenantId          String            @map("tenant_id") @db.Uuid
+  email                  String            @unique
+  /// argon2id; nulo até a definição de senha (1.3b).
+  passwordHash           String?           @map("password_hash")
+  role                   UserAccountRole   @default(tenant_admin)
+  status                 UserAccountStatus @default(invited)
+  /// SHA-256 (hex) do token de uso único do link de definição de senha (D10).
+  passwordSetupTokenHash String?           @unique @map("password_setup_token_hash")
+  passwordSetupExpiresAt DateTime?         @map("password_setup_expires_at") @db.Timestamptz(3)
+  lastLoginAt            DateTime?         @map("last_login_at") @db.Timestamptz(3)
+  createdAt              DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [ownerTenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([ownerTenantId])
+  @@map("user_accounts")
+  @@schema("auth")
+}
+
+/// Cliente OAuth. Na 1.3a só `confidential` + client_credentials (integrações).
+/// O segredo nunca é guardado: só o hash scrypt autodescritivo (D1).
+model OAuthClient {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  /// `kci_` + 16 bytes aleatórios em base64url (D1); independente do id da linha.
+  clientId      String            @unique @map("client_id")
+  ownerTenantId String            @map("tenant_id") @db.Uuid
+  name          String
+  kind          OAuthClientKind
+  /// `scrypt$v=1$ln=14,r=8,p=1$<sal>$<hash>`; obrigatório para `confidential` (CHECK).
+  secretHash    String?           @map("secret_hash")
+  grantTypes    String[]          @map("grant_types")
+  scopes        String[]
+  redirectUris  String[]          @default([]) @map("redirect_uris")
+  status        OAuthClientStatus @default(active)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant Tenant @relation(fields: [ownerTenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([ownerTenantId])
+  @@map("oauth_clients")
+  @@schema("auth")
+}
+
+/// Armazenamento genérico do adapter do oidc-provider (grants, refresh tokens, sessões,
+/// interações; usado a partir da 1.3b). JWT de client credentials não é persistido (D6).
+model OidcPayload {
+  /// Nome do model do oidc-provider (ex.: `Grant`, `Session`).
+  kind       String
+  id         String
+  payload    Json
+  grantId    String?   @map("grant_id")
+  userCode   String?   @map("user_code")
+  uid        String?
+  expiresAt  DateTime? @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([kind, id])
+  @@index([grantId])
+  @@index([userCode])
+  @@index([uid])
+  /// Limpeza de vencidos (job da 1.3b).
+  @@index([expiresAt])
+  @@map("oidc_payloads")
+  @@schema("auth")
+}

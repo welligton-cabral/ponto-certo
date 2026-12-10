@@ -1,0 +1,173 @@
+# CI das Stories 1.1 e 1.2: roda em todo pull request e em todo push na main.
+# Qualquer etapa com falha reprova o job e, portanto, o workflow.
+# Sem deploy, OIDC/AWS, ECR ou infra/ (Story 1.16a / 1.15).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Em PRs e branches, um push novo cancela a execução anterior. Na main, cada SHA
+# conclui o CI (o deploy da 1.16a depende do CI verde por SHA).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  quality:
+    name: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Enable corepack (pnpm from package.json#packageManager)
+        run: corepack enable
+      - name: Caminho do store do pnpm
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache do store do pnpm (chave = hash do pnpm-lock.yaml)
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Gerar client Prisma (fora do git; generate não conecta ao banco)
+        run: pnpm --filter @ponto-certo/api db:generate
+        env:
+          # prisma.config.ts resolve env('DATABASE_URL_MIGRATOR'); placeholder não secreto.
+          DATABASE_URL_MIGRATOR: postgresql://placeholder@localhost:5432/pontocerto
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - name: Build (api, web, mobile via expo export, packages)
+        run: pnpm build
+
+  e2e-api:
+    name: e2e-api
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - name: Caminho do store do pnpm
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache do store do pnpm (chave = hash do pnpm-lock.yaml)
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Gerar client Prisma (fora do git; generate não conecta ao banco)
+        run: pnpm --filter @ponto-certo/api db:generate
+        env:
+          # prisma.config.ts resolve env('DATABASE_URL_MIGRATOR'); placeholder não secreto.
+          DATABASE_URL_MIGRATOR: postgresql://placeholder@localhost:5432/pontocerto
+      - name: E2E da API (health em processo, sem banco)
+        run: pnpm test:e2e
+
+  # Story 1.2 (AC3-AC5, NFR8): suíte de isolamento entre tenants contra PostgreSQL 17
+  # real (Testcontainers usa o Docker do runner; sem services:, sem segredos). Falha
+  # reprova o workflow; marcar como required status check é follow-up da Story 1.19a.
+  tenant-isolation:
+    name: tenant-isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - name: Caminho do store do pnpm
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache do store do pnpm (chave = hash do pnpm-lock.yaml)
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Gerar client Prisma (fora do git; generate não conecta ao banco)
+        run: pnpm --filter @ponto-certo/api db:generate
+        env:
+          # prisma.config.ts resolve env('DATABASE_URL_MIGRATOR'); placeholder não secreto.
+          DATABASE_URL_MIGRATOR: postgresql://placeholder@localhost:5432/pontocerto
+      - name: Isolamento entre tenants (ORM + RLS + catálogo; PostgreSQL 17 via Testcontainers)
+        run: pnpm test:isolation
+      # testing-strategy.md: platform/** >= 90% de linhas e branches (unit + e2e + isolation;
+      # o código de banco só é exercitado contra PostgreSQL real). Abaixo da meta, falha.
+      - name: Cobertura da API (meta platform/** >= 90%)
+        run: pnpm test:coverage
+
+  contract:
+    name: contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reservado à Story 1.10 (lint e diff de openapi.json)
+        run: echo "contract - sem checagens até a Story 1.10"
+
+  security:
+    name: security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1
+      OSV_SCANNER_VERSION: v2.7.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # gitleaks varre o histórico inteiro
+      - name: gitleaks (segredos no histórico do repositório)
+        run: >-
+          docker run --rm -v "${GITHUB_WORKSPACE}:/repo" "${GITLEAKS_IMAGE}"
+          git /repo --redact --verbose --exit-code 1
+      - name: Instalar osv-scanner (binário oficial, checksum verificado)
+        run: |
+          base="https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}"
+          curl -sSfL -o osv-scanner_linux_amd64 "${base}/osv-scanner_linux_amd64"
+          curl -sSfL -o osv-scanner_SHA256SUMS "${base}/osv-scanner_SHA256SUMS"
+          sha256sum --check --ignore-missing osv-scanner_SHA256SUMS
+          install -m 0755 osv-scanner_linux_amd64 "${RUNNER_TEMP}/osv-scanner"
+      - name: osv-scanner (dependências do pnpm-lock.yaml; falha em HIGH/CRITICAL, MAL-* e sem CVSS)
+        run: |
+          set +e
+          # Exceções triadas ficam em osv-scanner.toml ([[IgnoredVulns]] com reason e effectiveUntil).
+          "${RUNNER_TEMP}/osv-scanner" scan source --config osv-scanner.toml --lockfile pnpm-lock.yaml --format json > osv-results.json
+          scan_status=$?
+          set -e
+          # 0 = sem vulnerabilidades; 1 = vulnerabilidades encontradas; outros = erro da ferramenta
+          if [ "$scan_status" -gt 1 ]; then
+            echo "::error::osv-scanner falhou (exit ${scan_status})"
+            exit "$scan_status"
+          fi
+          # Fail-closed: um grupo bloqueia se algum id for MAL-* (pacote malicioso), se não
+          # tiver CVSS numérico (max_severity vazio, ausente ou inválido) ou se CVSS >= 7.0.
+          # Para liberar um advisory, registre a exceção em osv-scanner.toml.
+          blocking='def cvss: (.max_severity // "") | tostring | (tonumber? // null);
+            def blocking: ((.ids // []) | any(startswith("MAL-"))) or (cvss == null) or (cvss >= 7.0);'
+          high=$(jq "${blocking} [.results[]?.packages[]?.groups[]? | select(blocking)] | length" osv-results.json)
+          total=$(jq '[.results[]?.packages[]?.groups[]?] | length' osv-results.json)
+          echo "osv-scanner: ${total} vulnerabilidade(s); ${high} bloqueante(s) (CVSS >= 7.0, MAL-* ou sem CVSS)"
+          jq -r '.results[]?.packages[]? | . as $p | .groups[]? | "\($p.package.name)@\($p.package.version) ids=\(.ids | join(",")) cvss=\(.max_severity // "n/a")"' osv-results.json
+          if [ "$high" -gt 0 ]; then
+            echo "::error::${high} vulnerabilidade(s) bloqueante(s) em dependências (HIGH/CRITICAL, MAL-* ou sem CVSS); corrija ou registre exceção em osv-scanner.toml"
+            exit 1
+          fi

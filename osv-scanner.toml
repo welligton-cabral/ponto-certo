@@ -1,0 +1,19 @@
+# Exceções triadas do osv-scanner (job `security` do CI, passado via --config).
+#
+# O job falha (fail-closed) em qualquer advisory com CVSS >= 7.0, com id MAL-*
+# (pacote malicioso) ou sem CVSS numérico. Para liberar um advisory específico,
+# adicione uma entrada abaixo. Toda exceção precisa de:
+#   - id: o id do advisory (GHSA-*, CVE-*, MAL-*...); aliases também são ignorados;
+#   - reason: por que não é explorável aqui ou por que não há correção, e quem aprovou
+#     (exceções HIGH/CRITICAL/MAL-* são escaladas ao @architect, Resolução G5 da Story 1.1);
+#   - effectiveUntil: data de expiração (no máximo 90 dias), após a qual o job volta a falhar.
+# Registre também a exceção no Dev Agent Record da história que a introduziu.
+#
+# Exemplo (não ativo):
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# effectiveUntil = 2027-02-15
+# reason = "Sem correção upstream; código vulnerável só roda no build do Expo. Aprovado por @architect em 2026-11-17."
+#
+# Exceções ativas: nenhuma. (GHSA-fc5q-39xc-vjpf, picomatch, removida na Story 1.5: advisory retirado
+# pelo GitHub em 2026-11-18 como não sendo problema de segurança.)

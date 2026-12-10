@@ -1,0 +1,38 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Versões exatas compartilhadas (fonte: docs/architecture/tech-stack.md).
+catalog:
+  '@eslint/js': 9.39.5
+  '@types/node': 24.19.2
+  '@types/react': 19.3.0
+  '@vitest/coverage-v8': 5.1.0
+  eslint: 9.39.5
+  eslint-config-prettier: 10.1.8
+  prettier: 3.10.1
+  react: 19.3.0
+  react-dom: 19.3.0
+  typescript: 6.0.3
+  typescript-eslint: 8.73.0
+  vitest: 5.1.0
+
+# Overrides de segurança (escopados ao pai que traz a versão vulnerável).
+# effect: GHSA-7589-6fvf-x4pw / CVE-2026-121707 (ReDoS em Schema.TemplateLiteral, effect <=3.22.0).
+# @prisma/config@7.10.1 fixa effect@3.20.0; só o Prisma CLI (dev) usa. 3.22.4: última corrigida
+# publicada há mais de 2 semanas (2026-10-22). Remover quando o Prisma trouxer effect >=3.22.1. Story 1.5.
+overrides:
+  '@prisma/config>effect': 3.22.4
+
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - '@swc/core'
+  - esbuild
+  - prisma
+
+# Scripts nativos opcionais trazidos pelo Testcontainers (docker-modem -> ssh2) e por
+# protobufjs: não são usados (Docker local via socket/pipe, sem SSH) e não rodam no install.
+ignoredBuiltDependencies:
+  - cpu-features
+  - protobufjs
+  - ssh2

@@ -1,0 +1,21 @@
+{
+  "name": "@ponto-certo/config-typescript",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "tsconfig compartilhados do monorepo Ponto Certo (ESM, NodeNext).",
+  "exports": {
+    "./base.json": "./base.json",
+    "./node.json": "./node.json",
+    "./react.json": "./react.json"
+  },
+  "scripts": {
+    "lint": "echo \"@ponto-certo/config-typescript: apenas JSON, validado pelo typecheck\"",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "test": "echo \"@ponto-certo/config-typescript: sem testes, configuracao validada pelo typecheck\""
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}
