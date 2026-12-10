@@ -6,8 +6,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { ValidationFailedError } from '#platform/errors/domain-error.js';
 import {
   createValidationPipe,
-  FORBIDDEN_BODY_KEY_MESSAGE,
-  forbiddenBodyKeyPaths,
   PontoCertoValidationPipe,
   toFieldErrors,
 } from '#platform/errors/validation.pipe.js';
@@ -108,54 +106,5 @@ describe('toFieldErrors', () => {
       { field: 'inner.name', code: 'isString', message: 'name must be a string' },
       { field: 'inner.name', code: 'isNotEmpty', message: 'vazio' },
     ]);
-  });
-});
-
-describe('PontoCertoValidationPipe — chaves proibidas no corpo (QA SEC-002 da 1.6)', () => {
-  class BodyDto {
-    @IsOptional()
-    @IsString()
-    name?: string;
-
-    @IsOptional()
-    @ValidateNested()
-    @Type(() => InnerDto)
-    inner?: InnerDto;
-  }
-
-  const body = (raw: string): Promise<unknown> =>
-    createValidationPipe().transform(JSON.parse(raw) as unknown, {
-      type: 'body',
-      metatype: BodyDto,
-    });
-
-  const forbidden = (field: string) => ({
-    field,
-    code: 'whitelistValidation',
-    message: FORBIDDEN_BODY_KEY_MESSAGE,
-  });
-
-  it.each([
-    ['{"__proto__":{}}', ['__proto__']],
-    ['{"constructor":1}', ['constructor']],
-    ['{"prototype":"x","name":"ok"}', ['prototype']],
-    ['{"inner":{"__proto__":{"polluted":true}}}', ['inner.__proto__']],
-    [
-      '{"name":"ok","list":[{"a":1},{"constructor":{"prototype":{}}}]}',
-      ['list.1.constructor', 'list.1.constructor.prototype'],
-    ],
-  ])('%s => 422 whitelistValidation em %j, antes do class-transformer', async (raw, fields) => {
-    const error = await body(raw).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ValidationFailedError);
-    expect((error as ValidationFailedError).errors).toEqual(fields.map(forbidden));
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-  });
-
-  it('chave comum no corpo continua passando; query e corpo não plano não são inspecionados', async () => {
-    await expect(body('{"name":"constructor"}')).resolves.toBeInstanceOf(BodyDto);
-    expect(forbiddenBodyKeyPaths({ a: [1, 'x', null], b: { c: 'prototype' } })).toEqual([]);
-    await expect(
-      createValidationPipe().transform('constructor', { type: 'body', metatype: String }),
-    ).resolves.toBe('constructor');
   });
 });

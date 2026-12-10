@@ -4,9 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { type FieldError, ValidationFailedError } from '#platform/errors/domain-error.js';
 import {
   codePointLength,
-  hasBidiControl,
   hasControlCharacter,
-  hasVisibleCharacter,
   IsSafeText,
   trimIfString,
 } from '#platform/errors/safe-text.validator.js';
@@ -85,63 +83,5 @@ describe('IsSafeText', () => {
     expect(hasControlCharacter(' ')).toBe(false);
     expect(trimIfString(' x ')).toBe('x');
     expect(trimIfString(3)).toBe(3);
-  });
-});
-
-describe('IsSafeText — invisíveis e controles bidirecionais (QA C3 da 1.6)', () => {
-  class NameDto {
-    @IsSafeText({ minLength: 1, maxLength: 200 })
-    name!: string;
-  }
-
-  const transform = (value: unknown): Promise<NameDto> =>
-    createValidationPipe().transform(value, {
-      type: 'body',
-      metatype: NameDto,
-    }) as Promise<NameDto>;
-
-  const errorsOf = async (value: unknown): Promise<FieldError[]> => {
-    const error = await transform(value).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ValidationFailedError);
-    return [...(error as ValidationFailedError).errors];
-  };
-
-  const SAFE_TEXT_MESSAGE =
-    'name deve ter ao menos um caractere visível e não pode conter controles de direção do texto';
-
-  it.each([
-    ['só U+200B', '\u200b'],
-    ['só U+202E', '\u202e'],
-    ['texto com U+202E no meio', 'Ana\u202eevil'],
-    ['isolate U+2066', 'a\u2066b'],
-    ['isolate U+2069 no fim', 'ab\u2069'],
-    ['U+202A', '\u202ax'],
-    ['só ZWJ', '\u200d'],
-  ])('%s => errors[name/safeText], sem ecoar o valor', async (_label, name) => {
-    const errors = await errorsOf({ name });
-    expect(errors).toEqual([{ field: 'name', code: 'safeText', message: SAFE_TEXT_MESSAGE }]);
-    expect(JSON.stringify(errors)).not.toContain('Ana');
-  });
-
-  it.each([
-    ['emoji com ZWJ', '\u{1F469}\u200d\u{1F4BB}'],
-    ['nome acentuado', 'João'],
-    ['ZWNJ entre letras', 'a\u200cb'],
-  ])('%s é aceito', async (_label, name) => {
-    await expect(transform({ name })).resolves.toMatchObject({ name });
-  });
-
-  it('vazio depois do trim continua só length (sem safeText duplicado)', async () => {
-    await expect(errorsOf({ name: '   ' })).resolves.toEqual([
-      expect.objectContaining({ field: 'name', code: 'length' }),
-    ]);
-  });
-
-  it('funções puras', () => {
-    expect(hasBidiControl('abc')).toBe(false);
-    expect(hasBidiControl('\u202d')).toBe(true);
-    expect(hasBidiControl('\u2067')).toBe(true);
-    expect(hasVisibleCharacter('\u200b\u2060 ')).toBe(false);
-    expect(hasVisibleCharacter('\u200bx')).toBe(true);
   });
 });

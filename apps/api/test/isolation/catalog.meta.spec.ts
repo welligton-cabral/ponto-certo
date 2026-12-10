@@ -225,15 +225,12 @@ describe('catálogo: privilégios do schema auth e dos papéis da 1.3a', () => {
     expect(authTables.every((t) => isGlobalTable(t.schema, t.table))).toBe(true);
   });
 
-  it.each(['pontocerto_app', 'pontocerto_worker'])(
-    '%s: nenhum privilégio no schema auth',
-    async (role) => {
-      await expect(schemaUsage(role, 'auth')).resolves.toBe(false);
-      for (const table of AUTH_TABLES) {
-        await expect(grantsOf(role, table), `${role} em ${table}`).resolves.toBe('');
-      }
-    },
-  );
+  it.each(['pontocerto_app', 'pontocerto_worker'])('%s: nenhum privilégio no schema auth', async (role) => {
+    await expect(schemaUsage(role, 'auth')).resolves.toBe(false);
+    for (const table of AUTH_TABLES) {
+      await expect(grantsOf(role, table), `${role} em ${table}`).resolves.toBe('');
+    }
+  });
 
   it('pontocerto_auth: lê contas e clientes; DML só em oidc_payloads; SELECT em app.tenants', async () => {
     await expect(schemaUsage('pontocerto_auth', 'auth')).resolves.toBe(true);
@@ -387,12 +384,7 @@ describe('catálogo: privilégios do schema auth e dos papéis da 1.3a', () => {
  * função de manutenção só do dono.
  */
 describe('catálogo: app.access_logs e partições (1.4)', () => {
-  const RUNTIME_ROLES = [
-    'pontocerto_app',
-    'pontocerto_worker',
-    'pontocerto_auth',
-    'pontocerto_ops',
-  ];
+  const RUNTIME_ROLES = ['pontocerto_app', 'pontocerto_worker', 'pontocerto_auth', 'pontocerto_ops'];
   const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] as const;
 
   const privilegesOf = async (role: string, table: string): Promise<string> => {
@@ -450,10 +442,7 @@ describe('catálogo: app.access_logs e partições (1.4)', () => {
     const names = policiesOf('app', 'access_logs')
       .map((p) => `${p.policy}:${[...p.roles].sort().join(',')}`)
       .sort();
-    expect(names).toEqual([
-      'ops_query:pontocerto_ops',
-      'tenant_isolation:pontocerto_app,pontocerto_worker',
-    ]);
+    expect(names).toEqual(['ops_query:pontocerto_ops', 'tenant_isolation:pontocerto_app,pontocerto_worker']);
     const ops = policiesOf('app', 'access_logs').find((p) => p.policy === 'ops_query');
     expect(ops?.usingExpr).toMatch(/tenant_id = .*current_tenant_id\(\)/);
     expect(ops?.checkExpr).toMatch(/tenant_id = .*current_tenant_id\(\)/);
@@ -559,14 +548,11 @@ describe('catálogo: app.units (1.6)', () => {
     await expect(columnsWith('pontocerto_app', 'SELECT')).resolves.toEqual(COLUMNS);
   });
 
-  it.each(['pontocerto_worker', 'pontocerto_ops', 'pontocerto_auth'])(
-    '%s: nenhum privilégio',
-    async (role) => {
-      await expect(privilegesOf(role)).resolves.toBe('');
-      await expect(columnsWith(role, 'UPDATE')).resolves.toEqual([]);
-      await expect(columnsWith(role, 'SELECT')).resolves.toEqual([]);
-    },
-  );
+  it.each(['pontocerto_worker', 'pontocerto_ops', 'pontocerto_auth'])('%s: nenhum privilégio', async (role) => {
+    await expect(privilegesOf(role)).resolves.toBe('');
+    await expect(columnsWith(role, 'UPDATE')).resolves.toEqual([]);
+    await expect(columnsWith(role, 'SELECT')).resolves.toEqual([]);
+  });
 
   it('CHECKs nomeados de status, tamanho e coerência da inativação', async () => {
     const checks = await h.migrator.$queryRaw<{ name: string; definition: string }[]>`
@@ -615,183 +601,6 @@ describe('catálogo: app.units (1.6)', () => {
     );
     expect(indexes.find((i) => i.name === 'units_tenant_id_external_id_key')?.definition).toMatch(
       /UNIQUE INDEX .*\(tenant_id, external_id\)/,
-    );
-  });
-});
-
-/**
- * `app.employees` (Story 1.7 Task 1.3/5.8; ADR-013, C7; Adendo A, E1, E9): sem exclusão física,
- * `UPDATE` só nas colunas de E1, nada para os outros papéis de runtime, os seis CHECKs nomeados,
- * FK composta para `app.units` apoiada em `units_tenant_id_id_key` e o índice parcial de retenção.
- */
-describe('catálogo: app.employees (1.7)', () => {
-  const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] as const;
-  const COLUMNS = [
-    'id',
-    'tenant_id',
-    'unit_id',
-    'full_name',
-    'external_id',
-    'admission_date',
-    'termination_date',
-    'termination_recorded_at',
-    'status',
-    'inactivated_at',
-    'created_at',
-    'updated_at',
-  ];
-  const MUTABLE = [
-    'unit_id',
-    'full_name',
-    'external_id',
-    'admission_date',
-    'termination_date',
-    'termination_recorded_at',
-    'status',
-    'inactivated_at',
-    'updated_at',
-  ];
-
-  const privilegesOf = async (role: string): Promise<string> => {
-    const granted: string[] = [];
-    for (const privilege of PRIVILEGES) {
-      const [row] = await h.migrator.$queryRaw<{ ok: boolean }[]>`
-        SELECT has_table_privilege(${role}, 'app.employees', ${privilege}) AS ok`;
-      if (row?.ok === true) granted.push(privilege);
-    }
-    return granted.join(',');
-  };
-
-  const columnsWith = async (role: string, privilege: string): Promise<string[]> => {
-    const out: string[] = [];
-    for (const column of COLUMNS) {
-      const [row] = await h.migrator.$queryRaw<{ ok: boolean }[]>`
-        SELECT has_column_privilege(${role}, 'app.employees', ${column}, ${privilege}) AS ok`;
-      if (row?.ok === true) out.push(column);
-    }
-    return out;
-  };
-
-  it('RLS ENABLE + FORCE e tenant_isolation TO pontocerto_app, pontocerto_worker (verificação principal)', () => {
-    const employees = tables.find((t) => t.schema === 'app' && t.table === 'employees');
-    expect(employees).toMatchObject({ rls: true, forceRls: true, tenantIdNotNull: true });
-    expect(
-      policiesOf('app', 'employees').map(
-        (p) => `${p.policy}:${p.command}:${[...p.roles].sort().join(',')}`,
-      ),
-    ).toEqual(['tenant_isolation:ALL:pontocerto_app,pontocerto_worker']);
-  });
-
-  it('pontocerto_app: SELECT,INSERT na tabela; UPDATE por coluna exatamente nas colunas de E1', async () => {
-    await expect(privilegesOf('pontocerto_app')).resolves.toBe('SELECT,INSERT');
-    await expect(columnsWith('pontocerto_app', 'UPDATE')).resolves.toEqual(MUTABLE);
-    await expect(columnsWith('pontocerto_app', 'SELECT')).resolves.toEqual(COLUMNS);
-  });
-
-  it.each(['pontocerto_worker', 'pontocerto_ops', 'pontocerto_auth'])(
-    '%s: nenhum privilégio',
-    async (role) => {
-      await expect(privilegesOf(role)).resolves.toBe('');
-      await expect(columnsWith(role, 'UPDATE')).resolves.toEqual([]);
-      await expect(columnsWith(role, 'SELECT')).resolves.toEqual([]);
-    },
-  );
-
-  it('os seis CHECKs nomeados de E1', async () => {
-    const checks = await h.migrator.$queryRaw<{ name: string; definition: string }[]>`
-      SELECT conname AS name, pg_get_constraintdef(oid) AS definition
-        FROM pg_constraint
-       WHERE conrelid = 'app.employees'::regclass AND contype = 'c'
-       ORDER BY conname`;
-    expect(checks.map((c) => c.name)).toEqual([
-      'employees_dates_order_check',
-      'employees_external_id_length_check',
-      'employees_full_name_length_check',
-      'employees_inactivation_check',
-      'employees_status_check',
-      'employees_termination_recorded_check',
-    ]);
-    const byName = new Map(checks.map((c) => [c.name, c.definition]));
-    expect(byName.get('employees_status_check')).toMatch(/'active'.*'inactive'/);
-    expect(byName.get('employees_full_name_length_check')).toMatch(
-      /char_length\(full_name\) >= 1.*<= 200/,
-    );
-    expect(byName.get('employees_external_id_length_check')).toMatch(/external_id IS NULL/);
-    expect(byName.get('employees_external_id_length_check')).toMatch(/<= 100/);
-    expect(byName.get('employees_inactivation_check')).toMatch(/inactivated_at IS NOT NULL/);
-    expect(byName.get('employees_termination_recorded_check')).toMatch(
-      /termination_date IS NULL.*termination_recorded_at IS NULL/,
-    );
-    expect(byName.get('employees_dates_order_check')).toMatch(/termination_date >= admission_date/);
-  });
-
-  it('FKs: tenant e a composta employees_tenant_id_unit_id_fkey com conindid = units_tenant_id_id_key', async () => {
-    const fks = await h.migrator.$queryRaw<
-      {
-        name: string;
-        target: string;
-        columns: string;
-        targetColumns: string;
-        index: string;
-        onDelete: string;
-        onUpdate: string;
-      }[]
-    >`
-      SELECT c.conname AS name,
-             c.confrelid::regclass::text AS target,
-             (SELECT string_agg(a.attname, ',' ORDER BY k.n)
-                FROM unnest(c.conkey) WITH ORDINALITY k(attnum, n)
-                JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum) AS columns,
-             (SELECT string_agg(a.attname, ',' ORDER BY k.n)
-                FROM unnest(c.confkey) WITH ORDINALITY k(attnum, n)
-                JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.attnum)
-               AS "targetColumns",
-             c.conindid::regclass::text AS index,
-             c.confdeltype::text AS "onDelete", c.confupdtype::text AS "onUpdate"
-        FROM pg_constraint c
-       WHERE c.conrelid = 'app.employees'::regclass AND c.contype = 'f'
-       ORDER BY c.conname`;
-    expect(fks).toEqual([
-      {
-        name: 'employees_tenant_id_fkey',
-        target: 'app.tenants',
-        columns: 'tenant_id',
-        targetColumns: 'id',
-        index: 'app.tenants_pkey',
-        onDelete: 'r',
-        onUpdate: 'r',
-      },
-      {
-        name: 'employees_tenant_id_unit_id_fkey',
-        target: 'app.units',
-        columns: 'tenant_id,unit_id',
-        targetColumns: 'tenant_id,id',
-        index: 'app.units_tenant_id_id_key',
-        onDelete: 'r',
-        onUpdate: 'r',
-      },
-    ]);
-  });
-
-  it('índices: os únicos nomeados como no map: e só o parcial employees_retention_idx além deles', async () => {
-    const indexes = await h.migrator.$queryRaw<{ name: string; definition: string }[]>`
-      SELECT indexname AS name, indexdef AS definition
-        FROM pg_indexes WHERE schemaname = 'app' AND tablename = 'employees' ORDER BY indexname`;
-    expect(indexes.map((i) => i.name)).toEqual([
-      'employees_pkey',
-      'employees_retention_idx',
-      'employees_tenant_id_external_id_key',
-      'employees_tenant_id_id_key',
-    ]);
-    const byName = new Map(indexes.map((i) => [i.name, i.definition]));
-    expect(byName.get('employees_tenant_id_id_key')).toMatch(/UNIQUE INDEX .*\(tenant_id, id\)/);
-    expect(byName.get('employees_tenant_id_external_id_key')).toMatch(
-      /UNIQUE INDEX .*\(tenant_id, external_id\)/,
-    );
-    const retention = byName.get('employees_retention_idx') ?? '';
-    expect(retention).not.toMatch(/UNIQUE/);
-    expect(retention).toMatch(
-      /\(tenant_id, termination_date\) WHERE \(termination_date IS NOT NULL\)/,
     );
   });
 });

@@ -62,29 +62,22 @@ function fakeRepository(initial: UnitRow[] = []) {
       rows.set(created.id, created);
       return created;
     }),
-    update: vi.fn(
-      async (
-        id: string,
-        diff: (current: UnitRow, now: Date) => object | undefined,
-        now: () => Date,
-      ) => {
-        const current = rows.get(id);
-        if (current === undefined) return null;
-        const changes = diff(current, now());
-        if (changes === undefined) return current;
-        writes.push('update');
-        const next = { ...current, ...changes };
-        rows.set(id, next);
-        return next;
-      },
-    ),
-    inactivate: vi.fn(async (id: string, now: () => Date) => {
+    update: vi.fn(async (id: string, diff: (current: UnitRow) => object | undefined) => {
+      const current = rows.get(id);
+      if (current === undefined) return null;
+      const changes = diff(current);
+      if (changes === undefined) return current;
+      writes.push('update');
+      const next = { ...current, ...changes };
+      rows.set(id, next);
+      return next;
+    }),
+    inactivate: vi.fn(async (id: string, now: Date) => {
       const current = rows.get(id);
       if (current === undefined) return null;
       if (current.status === 'active') {
         writes.push('inactivate');
-        const at = now();
-        rows.set(id, { ...current, status: 'inactive', inactivatedAt: at, updatedAt: at });
+        rows.set(id, { ...current, status: 'inactive', inactivatedAt: now, updatedAt: now });
       }
       return rows.get(id) ?? null;
     }),

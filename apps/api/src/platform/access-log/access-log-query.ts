@@ -9,10 +9,6 @@ import type {
   AccessLogPage,
   InternalAccessLogItem,
 } from '#platform/access-log/access-log.types.js';
-import {
-  UNKNOWN_PARAMETER_CODE,
-  UNKNOWN_PARAMETER_MESSAGE,
-} from '#platform/pagination/pagination.js';
 import type { Prisma } from '#generated/prisma/client.js';
 
 /**
@@ -144,7 +140,7 @@ export function parseAccessLogQuery(raw: Readonly<Record<string, unknown>>): Acc
 
   for (const key of Object.keys(raw)) {
     if (raw[key] !== undefined && !(ACCESS_LOG_QUERY_FIELDS as readonly string[]).includes(key)) {
-      problem(key, UNKNOWN_PARAMETER_CODE, UNKNOWN_PARAMETER_MESSAGE);
+      problem(key, 'unknownParameter', `${key} não é um parâmetro aceito`);
     }
   }
 

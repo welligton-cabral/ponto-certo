@@ -8,7 +8,7 @@ isolada no próprio banco de dados, o acesso é por OAuth2 e todo acesso a dado 
 registrado.
 
 > Projeto em desenvolvimento. Esta é a **fundação técnica**: multi-tenancy, autenticação,
-> registro de acessos, limites de requisição, unidades e colaboradores. A marcação de ponto,
+> registro de acessos, limites de requisição e unidades. O cadastro de colaboradores, a marcação de ponto,
 > o comprovante e os arquivos da fiscalização (AFD/AEJ) vêm nos próximos marcos.
 
 ## O que já está pronto
@@ -23,8 +23,7 @@ registrado.
 - **Rate limit** por tenant e por token (Valkey), com override por tenant.
 - **API REST `/v1`** com erros em `application/problem+json`, paginação por cursor e validação
   estrita de entrada.
-- **Unidades e colaboradores** (`/v1/units`, `/v1/employees`), incluindo desligamento,
-  inativação e as regras de privacidade do cadastro.
+- **Unidades da empresa** (`/v1/units`), com inativação e validação estrita dos filtros de consulta.
 - **CI** no GitHub Actions: lint, typecheck, testes unitários, E2E e a suíte de isolamento
   contra PostgreSQL real.
 
@@ -120,8 +119,7 @@ curl -s -u "<client_id>:<client_secret>" -d grant_type=client_credentials   http
 
 # 4. Chamada autenticada: sem token (ou com token inválido) toda rota /v1 protegida responde 401
 #    application/problem+json; /v1/health é pública. Rotas protegidas de produção:
-#    GET /v1/access-logs (Story 1.4, exclusiva do admin do tenant), /v1/units (Story 1.6) e
-#    /v1/employees (Story 1.7).
+#    GET /v1/access-logs (Story 1.4, exclusiva do admin do tenant) e /v1/units (Story 1.6).
 curl -s -H "Authorization: Bearer <access_token>" http://localhost:3000/v1/...
 ```
 
@@ -193,18 +191,14 @@ gera um registro de acesso e passa pelo rate limit.
 - **Campos:** `id` (UUIDv7), `name` (obrigatório, 1–200 caracteres, não único), `externalId` (opcional,
   1–100, único no tenant entre unidades ativas **e** inativas, sensível a maiúsculas), `status`
   (`active` | `inactive`), `inactivatedAt`, `createdAt`, `updatedAt` (ISO 8601 UTC). `name` e
-  `externalId` são gravados sem os espaços das pontas; caracteres de controle, controles de direção
-  do texto (`U+202A`–`U+202E`, `U+2066`–`U+2069`) e texto sem nenhum caractere visível (ex.: só
-  `U+200B`) são recusados (`422`, códigos `controlCharacters`/`safeText`). Corpo com as chaves
-  `__proto__`, `constructor` ou `prototype`, em qualquer nível, responde `422`. No
+  `externalId` são gravados sem os espaços das pontas; caracteres de controle são recusados. No
   `POST`, `"externalId": null` equivale a omitir o campo (unidade sem `externalId`).
 - **Sem exclusão física.** A inativação é **irreversível pela API no M1** e idempotente: inativar uma
   unidade já inativa responde `200` com o recurso inalterado. Unidade inativa continua editável e
   continua reservando o seu `externalId` (para liberá-lo, `PATCH` com `"externalId": null`).
 - **`PATCH`:** merge parcial; campo ausente fica como está; `externalId: null` limpa; `{}` ⇒ `422`
   (`minProperties`); `id`, `status`, `tenantId` e datas ⇒ `422`. Um `PATCH` que não muda nada responde
-  `200` sem gravar (o `updatedAt` não muda). Vence a última escrita: escritas concorrentes na mesma
-  unidade são serializadas por lock da linha, e o `updatedAt` nunca anda para trás.
+  `200` sem gravar (o `updatedAt` não muda). Vence a última escrita.
 - **Listagem:** `?status=active|inactive` (sem `status`, traz ativas e inativas), `?limit=` de 1 a 200
   (padrão 50) e `?cursor=` (o `nextCursor` da página anterior; `null` na última). Ordem por `id`
   crescente (aproximadamente a ordem de criação). Percorrer todas as páginas não repete nem perde
@@ -233,87 +227,6 @@ curl -s -H "Authorization: Bearer $TOKEN" "http://localhost:3000/v1/units?status
 curl -s -X PATCH -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"Matriz SP"}' http://localhost:3000/v1/units/<id>
 curl -s -X POST -H "Authorization: Bearer $TOKEN" http://localhost:3000/v1/units/<id>/inactivate
-```
-
-## Colaboradores (`/v1/employees`)
-
-Colaboradores do tenant (Story 1.7; OQ-08, OQ-27, OQ-52 a OQ-61; ADR-013 e Adendo A, E1–E9). Mesmas
-convenções das unidades (tenant só do token, scopes `employees:read`/`employees:write` independentes,
-um registro de acesso por chamada, rate limit, `404` idêntico para inexistente e outro tenant,
-paginação com a mesma garantia).
-
-| Método e rota                           | Scope             | Sucesso                                              |
-| --------------------------------------- | ----------------- | ---------------------------------------------------- |
-| `POST /v1/employees`                    | `employees:write` | `201` + `Location: /v1/employees/{id}` + colaborador |
-| `GET /v1/employees`                     | `employees:read`  | `200 { data, nextCursor }`                           |
-| `GET /v1/employees/{id}`                | `employees:read`  | `200` colaborador                                    |
-| `PATCH /v1/employees/{id}`              | `employees:write` | `200` colaborador                                    |
-| `POST /v1/employees/{id}/inactivate`    | `employees:write` | `200` colaborador (corpo vazio)                      |
-| `PUT /v1/employees/{id}/termination`    | `employees:write` | `200` colaborador (corpo `{ "terminationDate" }`)    |
-| `DELETE /v1/employees/{id}/termination` | `employees:write` | `200` colaborador (sem corpo)                        |
-
-- **Campos:** `id` (UUIDv7), `unitId` (obrigatório; unidade **ativa** do mesmo tenant), `fullName`
-  (obrigatório, 1–200, não único: homônimos são aceitos), `externalId` (opcional, 1–100, único no
-  tenant entre ativos e inativos), `admissionDate` e `terminationDate` (`YYYY-MM-DD`, data de
-  calendário sem fuso), `status` (`active` | `inactive`), `inactivatedAt`, `createdAt`, `updatedAt`
-  (ISO 8601 UTC). Mesmas regras de texto das unidades (`trim`, controles e invisíveis recusados). No
-  `POST`, `null` em `externalId`/`admissionDate` equivale a omitir.
-- **Unidade:** `unitId` inexistente, inativo ou de outro tenant ⇒ `422 EMPLOYEE_UNIT_INVALID`, com a
-  mesma resposta nos três casos. Colaborador cuja unidade foi inativada depois continua cadastrado,
-  listável e editável; transferência (`PATCH` de `unitId`) só para unidade ativa.
-- **`terminationDate` só pelas rotas de desligamento:** em `POST`/`PATCH` (como `status`,
-  `inactivatedAt`, `tenantId` e `id`) responde `422`. Colaborador já desligado é cadastrado em dois
-  passos (`POST` e depois `PUT .../termination`).
-- **`PATCH`:** `unitId`, `fullName`, `externalId`, `admissionDate`; `externalId: null` e
-  `admissionDate: null` limpam; `{}` ⇒ `422 minProperties`; sem diferença ⇒ `200` sem gravar.
-  `admissionDate` posterior ao desligamento gravado ⇒ `422` (`afterTermination`).
-- **Inativação** (`POST .../inactivate`): idempotente, irreversível no M1 (sem reativação;
-  recontratação = novo cadastro), não altera `terminationDate`. Colaborador inativo continua editável.
-- **Desligamento** (`PUT .../termination`): registra ou substitui a data (passada ou futura); a mesma
-  data ⇒ `200` sem gravar; data anterior à admissão ⇒ `422` (`beforeAdmission`). Não altera
-  `status`. `DELETE .../termination` remove a data; sem desligamento registrado ⇒ `200` sem gravar.
-  Não reativa o colaborador.
-- **Listagem:** `?unitId=<uuid>` (unidade inexistente ou de outro tenant ⇒ página vazia),
-  `?status=active|inactive` (sem `status`, todos), `?limit=`, `?cursor=`. **Não há** filtro por nome
-  nem por `externalId`: dado pessoal não vai para query string.
-- **Erros:** os das unidades, mais `422 EMPLOYEE_UNIT_INVALID` e os códigos `date`,
-  `beforeAdmission` e `afterTermination` em `errors[]`.
-
-### Privacidade (LGPD)
-
-- **Dado pessoal:** `fullName` e `externalId` (e as datas do vínculo). Nunca aparecem em log técnico,
-  em `detail`/`errors[].message`, em query string nem no registro de acesso (que guarda só
-  `resourceType: employees` e o id).
-- **Minimização (OQ-52):** não há CPF, PIS, e-mail, telefone, data de nascimento nem foto no M1;
-  qualquer campo fora da lista responde `422`. Identificadores legais da Portaria 671 são do M2 e
-  exigirão decisão própria de LGPD.
-- **`terminationDate` é o único gatilho da retenção de biometria (OQ-53). Inativar não dispara a
-  retenção:** um colaborador só inativado mantém a biometria. Para desligar, use `PUT .../termination`.
-- **Janela de reversão (OQ-55, E9):** a biometria só é excluída (job da Story 1.13) depois da carência
-  do tenant (0 a 30 dias, padrão 0) contada da `terminationDate` **e** de um resfriamento de 72 h
-  contado do **registro** do desligamento (instante interno gravado pelo `PUT`, renovado a cada
-  substituição). Um `DELETE .../termination` dentro dessa janela evita a exclusão, inclusive quando a
-  data enviada por engano é retroativa. Reverter depois da exclusão não restaura o template: é preciso
-  novo cadastro biométrico (OQ-13).
-- **Retificação (LGPD art. 18, III):** correções de cadastro por `PATCH`; a data de desligamento,
-  pelas rotas de desligamento.
-- **Cadastro mantido:** colaborador desligado ou inativo permanece cadastrado no M1 (OQ-59; a
-  anonimização após o desligamento é item de backlog). O Ponto Certo registra só a base legal do tratamento
-  biométrico (Story 1.11; OQ-60); o tenant é o controlador do cadastro.
-
-```bash
-pnpm --filter @ponto-certo/api cli client:create --tenant empresa-local --name "ERP RH" \
-  --scopes units:read,units:write,employees:read,employees:write
-
-curl -si -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"unitId":"<unit_id>","fullName":"Ana Souza","externalId":"MAT-001","admissionDate":"2024-03-01"}' \
-  http://localhost:3000/v1/employees
-# HTTP/1.1 201 Created
-# Location: /v1/employees/0193...
-
-curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"terminationDate":"2026-11-30"}' http://localhost:3000/v1/employees/<id>/termination
-curl -s -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:3000/v1/employees/<id>/termination
 ```
 
 ## Rate limit (limites de requisição)

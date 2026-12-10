@@ -29,8 +29,6 @@ model Tenant {
   accessLogs   AccessLog[]
   /// Unidades do tenant (Story 1.6; ADR-013).
   units        Unit[]
-  /// Colaboradores do tenant (Story 1.7; ADR-013 Adendo A, E1).
-  employees    Employee[]
 
   @@map("tenants")
   @@schema("app")

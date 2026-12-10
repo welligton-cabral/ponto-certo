@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 
 import type { DynamicModule, Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { DestinationStream } from 'pino';
 import request from 'supertest';
 
 import { CliOutput } from '../../src/cli/cli-output.js';
@@ -58,7 +57,6 @@ export function bootIsolationApp(
     readonly clock?: Clock;
     readonly env?: AppEnvironment;
     readonly valkeyUrl?: string;
-    readonly logStream?: DestinationStream;
   } = {},
 ): Promise<NestExpressApplication> {
   const { env, valkeyUrl, ...boot } = options;

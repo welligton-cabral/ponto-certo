@@ -5,11 +5,6 @@ import { type FieldError, ValidationFailedError } from '#platform/errors/domain-
 /** UUID de qualquer versão, sem diferenciar maiúsculas (mesmo padrão de `platform/access-log`). */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** `true` se `value` é string UUID (qualquer versão, sem diferenciar maiúsculas; C6). */
-export function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && UUID_PATTERN.test(value);
-}
-
 /** Item de `errors[]` do `:id` inválido (ADR-013, C6). */
 export const INVALID_RESOURCE_ID: FieldError = {
   field: 'id',
@@ -27,7 +22,7 @@ export const INVALID_RESOURCE_ID: FieldError = {
 @Injectable()
 export class ResourceIdPipe implements PipeTransform<unknown, string> {
   transform(value: unknown): string {
-    if (!isUuid(value)) {
+    if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
       throw new ValidationFailedError([INVALID_RESOURCE_ID]);
     }
     return value.toLowerCase();

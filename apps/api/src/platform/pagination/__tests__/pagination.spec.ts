@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseAccessLogQuery } from '#platform/access-log/access-log-query.js';
-import { AccessLogQueryInvalidError } from '#platform/access-log/access-log.errors.js';
-import { type FieldError, ValidationFailedError } from '#platform/errors/domain-error.js';
-import { createValidationPipe } from '#platform/errors/validation.pipe.js';
+import type { FieldError } from '#platform/errors/domain-error.js';
 import {
   decodeCursor,
   DEFAULT_PAGE_LIMIT,
@@ -16,8 +13,6 @@ import {
   rawQueryKeys,
   rawQueryParams,
   toPage,
-  UNKNOWN_PARAMETER_CODE,
-  UNKNOWN_PARAMETER_MESSAGE,
   unknownQueryKeys,
 } from '#platform/pagination/pagination.js';
 
@@ -59,47 +54,19 @@ describe('unknownQueryKeys', () => {
         allowed,
       ),
     ).toEqual([
-      { field: 'tenantId', code: 'unknownParameter', message: 'parâmetro desconhecido' },
-      { field: '__proto__', code: 'unknownParameter', message: 'parâmetro desconhecido' },
-      { field: 'a[b]', code: 'unknownParameter', message: 'parâmetro desconhecido' },
+      {
+        field: 'tenantId',
+        code: 'unknownParameter',
+        message: 'tenantId não é um parâmetro aceito',
+      },
+      {
+        field: '__proto__',
+        code: 'unknownParameter',
+        message: '__proto__ não é um parâmetro aceito',
+      },
+      { field: 'a[b]', code: 'unknownParameter', message: 'a[b] não é um parâmetro aceito' },
       { field: 'status', code: 'notString', message: 'status deve ser um único valor de texto' },
     ]);
-  });
-});
-
-describe('UNKNOWN_PARAMETER_MESSAGE (QA MNT-001 da 1.6)', () => {
-  class EmptyQueryDto {}
-
-  it('as três origens de unknownParameter dão o mesmo código e a mesma mensagem; a chave só em field', async () => {
-    expect(UNKNOWN_PARAMETER_CODE).toBe('unknownParameter');
-    expect(UNKNOWN_PARAMETER_MESSAGE).toBe('parâmetro desconhecido');
-
-    const [raw] = unknownQueryKeys(rawQueryParams('/x?segredo=1'), ['status']);
-
-    const pipeError = await createValidationPipe()
-      .transform({ segredo: '1' }, { type: 'query', metatype: EmptyQueryDto })
-      .catch((e: unknown) => e);
-    expect(pipeError).toBeInstanceOf(ValidationFailedError);
-    const [visible] = (pipeError as ValidationFailedError).errors;
-
-    let accessLog: FieldError | undefined;
-    try {
-      parseAccessLogQuery({ segredo: '1' });
-    } catch (error) {
-      [accessLog] = (error as AccessLogQueryInvalidError).problems;
-    }
-
-    const expected = {
-      field: 'segredo',
-      code: UNKNOWN_PARAMETER_CODE,
-      message: UNKNOWN_PARAMETER_MESSAGE,
-    };
-    expect(raw).toEqual(expected);
-    expect(visible).toEqual(expected);
-    expect(accessLog).toEqual(expected);
-    for (const problem of [raw, visible, accessLog]) {
-      expect(problem?.message).not.toContain('segredo');
-    }
   });
 });
 

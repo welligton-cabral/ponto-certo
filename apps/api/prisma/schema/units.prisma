@@ -22,9 +22,7 @@ model Unit {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  /// Colaboradores da unidade (Story 1.7; FK composta employees_tenant_id_unit_id_fkey).
-  employees Employee[]
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   /// Alvo da FK composta de employees (1.7) e índice do keyset `id ASC` (C1).
   @@unique([tenantId, id], map: "units_tenant_id_id_key")

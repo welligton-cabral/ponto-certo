@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 
 import { AccessLogsModule } from '#modules/access-logs/access-logs.module.js';
 import { AuthModule } from '#modules/auth/auth.module.js';
-import { EmployeesModule } from '#modules/employees/employees.module.js';
 import { UnitsModule } from '#modules/units/units.module.js';
 import { AccessLogModule } from '#platform/access-log/access-log.module.js';
 import { AuthGuardModule } from '#platform/auth-guard/auth-guard.module.js';
@@ -33,7 +32,6 @@ import { RequestContextModule } from '#platform/request-context/request-context.
     AuthModule,
     AccessLogsModule,
     UnitsModule,
-    EmployeesModule,
   ],
 })
 export class AppModule {}

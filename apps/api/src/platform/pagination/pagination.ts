@@ -19,15 +19,6 @@ const LIMIT_PATTERN = /^[0-9]{1,4}$/;
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Código e mensagem **únicos** de parâmetro de query desconhecido (ADR-013, C1; QA MNT-001 da
- * 1.6): usados pelas duas etapas da recusa (`PontoCertoValidationPipe` para chave visível ao parser
- * do Express e `unknownQueryKeys` para a chave crua) e pela consulta de `access-logs`. A chave
- * vai só em `field`; a mensagem é fixa e não ecoa nada recebido.
- */
-export const UNKNOWN_PARAMETER_CODE = 'unknownParameter';
-export const UNKNOWN_PARAMETER_MESSAGE = 'parâmetro desconhecido';
-
 /** Página de recurso de domínio: `nextCursor: null` na última (C1). */
 export interface Page<T> {
   readonly data: T[];
@@ -60,8 +51,8 @@ export function unknownQueryKeys(raw: URLSearchParams, allowed: readonly string[
     if (!allowed.includes(key)) {
       problems.push({
         field: key,
-        code: UNKNOWN_PARAMETER_CODE,
-        message: UNKNOWN_PARAMETER_MESSAGE,
+        code: 'unknownParameter',
+        message: `${key} não é um parâmetro aceito`,
       });
     } else if (raw.getAll(key).length > 1) {
       problems.push({

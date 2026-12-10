@@ -35,13 +35,9 @@ describe('UnitsRepository — tradução de unicidade', () => {
     await expect(rejecting(p2002(constraint)).create(NEW_UNIT)).rejects.toEqual(
       new ConflictError('externalId'),
     );
-    await expect(
-      rejecting(p2002(constraint)).update(
-        'id',
-        () => undefined,
-        () => new Date(),
-      ),
-    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(rejecting(p2002(constraint)).update('id', () => undefined)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
   });
 
   it('outra constraint, forma desconhecida ou outro erro => relançado intacto (500)', async () => {

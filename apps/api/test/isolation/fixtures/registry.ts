@@ -3,7 +3,6 @@ import type { TenantScopedClient } from '#platform/database/tenant-prisma.extens
 import type { TenantTransactionClient } from '#platform/database/tenant-prisma.service.js';
 
 import { accessLogFixture } from './access-log.fixture.js';
-import { employeeFixture } from './employee.fixture.js';
 import { tenantSettingsFixture } from './tenant-settings.fixture.js';
 import { unitFixture } from './unit.fixture.js';
 
@@ -72,7 +71,6 @@ export interface ModelFixture {
 /** Registro único de fixtures (ordem alfabética por model). */
 export const MODEL_FIXTURES: readonly ModelFixture[] = [
   accessLogFixture,
-  employeeFixture,
   tenantSettingsFixture,
   unitFixture,
 ];

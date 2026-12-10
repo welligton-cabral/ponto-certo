@@ -17,8 +17,6 @@ export const ERROR_CATALOG = {
   RESOURCE_NOT_FOUND: { status: 404, title: 'Recurso não encontrado' },
   CONFLICT: { status: 409, title: 'Conflito' },
   VALIDATION_FAILED: { status: 422, title: 'Requisição inválida' },
-  /** Colaborador com unidade ausente, inativa ou de outro tenant (Story 1.7; ADR-013 Adendo A, E5). */
-  EMPLOYEE_UNIT_INVALID: { status: 422, title: 'Unidade inválida para o colaborador' },
   RATE_LIMITED: { status: 429, title: 'Limite de requisições excedido' },
   INTERNAL_ERROR: { status: 500, title: 'Erro interno' },
 } as const satisfies Record<string, { status: number; title: string }>;

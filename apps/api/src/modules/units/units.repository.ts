@@ -3,7 +3,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { unitExternalIdConflict } from '#modules/units/units.errors.js';
 import { TenantPrismaService } from '#platform/database/tenant-prisma.service.js';
 import { uniqueViolationOf } from '#platform/database/unique-violation.js';
-import type { TenantTransactionClient } from '#platform/database/tenant-prisma.service.js';
 import type { Prisma } from '#generated/prisma/client.js';
 
 /**
@@ -50,24 +49,6 @@ export interface UnitChanges {
   readonly name?: string;
   readonly externalId?: string | null;
   readonly updatedAt: Date;
-}
-
-/** Fonte de "agora" lida **depois** do lock da linha (QA REL-001 da 1.6). */
-export type Now = () => Date;
-
-/**
- * Lock da linha antes de ler o relógio e escrever (QA REL-001 da 1.6; @architect): toda escrita
- * em linha existente é "lock, depois relógio, depois escrita" num único `tenantTx`. O
- * `FOR NO KEY UPDATE` serializa as escritas concorrentes da mesma unidade (o `updatedAt` nunca
- * anda para trás e fica >= `inactivatedAt`) sem bloquear inserções que a referenciem por FK
- * (colaborador da unidade, 1.7), que só pedem `FOR KEY SHARE`. A RLS vale para o SQL cru
- * (`set_config` do `tenantTx`): linha de outro tenant não é vista nem travada. `false` ⇒
- * ausente (404). O privilégio exigido é o `UPDATE` por coluna que `pontocerto_app` já tem.
- */
-export async function lockUnitRow(tx: TenantTransactionClient, id: string): Promise<boolean> {
-  const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM app.units WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
-  return rows.length > 0;
 }
 
 /** Filtro e posição de uma página (`id ASC`, keyset `id > afterId`, `take = limit + 1`). */
@@ -122,22 +103,19 @@ export class UnitsRepository {
   }
 
   /**
-   * `PATCH` numa única transação (ADR-013, C4; REL-001): trava a linha (ausente ⇒ `null`), lê a
-   * linha atual e o relógio, calcula a diferença com `diff` e só escreve se houver diferença (só
-   * os campos alterados mais `updatedAt`). Sem diferença ⇒ devolve a linha atual, sem escrita.
-   * Não depende de `P2025`.
+   * `PATCH` numa única transação (ADR-013, C4): lê por id (ausente ⇒ `null`), calcula a
+   * diferença com `diff` e só escreve se houver diferença (só os campos alterados mais
+   * `updatedAt`). Sem diferença ⇒ devolve a linha atual, sem escrita. Não depende de `P2025`.
    */
   async update(
     id: string,
-    diff: (current: UnitRow, now: Date) => UnitChanges | undefined,
-    now: Now,
+    diff: (current: UnitRow) => UnitChanges | undefined,
   ): Promise<UnitRow | null> {
     return this.translateConflict(() =>
       this.prisma.tenantTx(async (tx) => {
-        if (!(await lockUnitRow(tx, id))) return null;
         const current = await tx.unit.findFirst({ where: { id }, select: UNIT_SELECT });
         if (current === null) return null;
-        const changes = diff(current, now());
+        const changes = diff(current);
         if (changes === undefined) return current;
         return tx.unit.update({ where: { id }, data: changes, select: UNIT_SELECT });
       }),
@@ -145,18 +123,16 @@ export class UnitsRepository {
   }
 
   /**
-   * Inativação idempotente (ADR-013, C5; REL-001): trava a linha (ausente ⇒ `null`), lê o
-   * relógio e faz o `updateMany` condicionado a `status = 'active'` (a condição continua), e
-   * depois `findFirst`. Já inativa ⇒ linha inalterada (sem escrita). Em corrida, a segunda
-   * inativação espera o lock e não altera nada; as duas leem o mesmo `inactivatedAt`.
+   * Inativação idempotente (ADR-013, C5): `updateMany` condicionado a `status = 'active'` e
+   * depois `findFirst`. Já inativa ⇒ linha inalterada (sem escrita); ausente ⇒ `null`. Em
+   * corrida, a segunda inativação não altera nada (READ COMMITTED reavalia o `WHERE`), e as
+   * duas leem o mesmo `inactivatedAt`.
    */
-  inactivate(id: string, now: Now): Promise<UnitRow | null> {
+  inactivate(id: string, now: Date): Promise<UnitRow | null> {
     return this.prisma.tenantTx(async (tx) => {
-      if (!(await lockUnitRow(tx, id))) return null;
-      const at = now();
       await tx.unit.updateMany({
         where: { id, status: 'active' },
-        data: { status: 'inactive', inactivatedAt: at, updatedAt: at },
+        data: { status: 'inactive', inactivatedAt: now, updatedAt: now },
       });
       return tx.unit.findFirst({ where: { id }, select: UNIT_SELECT });
     });

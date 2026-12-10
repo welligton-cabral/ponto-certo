@@ -1,8 +1,6 @@
 import type { DynamicModule, Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { PARAMS_PROVIDER_TOKEN, type Params } from 'nestjs-pino';
-import type { DestinationStream } from 'pino';
 
 import { AppModule } from '../../src/app.module.js';
 import { configureHttpApp } from '../../src/app.setup.js';
@@ -17,7 +15,6 @@ import {
 } from '#platform/config/app-config.js';
 import type { OAuthJwks } from '#platform/config/oauth-jwks.js';
 import { DatabaseRoleGuard } from '#platform/database/database-role.guard.js';
-import { buildLoggerOptions } from '#platform/observability/logger.options.js';
 
 /** Base pública usada nos testes (issuer `.../oauth`, audiência `.../v1`). */
 export const TEST_BASE_URL = 'http://api.pontocerto.test';
@@ -73,11 +70,6 @@ export interface BootOptions {
   readonly extraModules?: readonly (Type | DynamicModule)[];
   /** Relógio fixo (ex.: mês sem partição para forçar falha de gravação, OQ-31). */
   readonly clock?: Clock;
-  /**
-   * Captura o log técnico (Story 1.7, E8): o logger de produção (`buildLoggerOptions`, com os
-   * mesmos `REDACTED_PATHS`), em nível `info`, escrevendo neste destino em vez do stdout.
-   */
-  readonly logStream?: DestinationStream;
 }
 
 /** App Nest completa (mesmo `configureHttpApp` de `main.api.ts`). */
@@ -93,16 +85,6 @@ export async function bootTestApp(options: BootOptions): Promise<NestExpressAppl
     .useValue(options.config);
   if (options.clock !== undefined) {
     builder = builder.overrideProvider(Clock).useValue(options.clock);
-  }
-  if (options.logStream !== undefined) {
-    const production = buildLoggerOptions(options.config).pinoHttp;
-    const params: Params = {
-      pinoHttp: [
-        { ...(production as object), level: 'info' },
-        options.logStream,
-      ] as Params['pinoHttp'],
-    };
-    builder = builder.overrideProvider(PARAMS_PROVIDER_TOKEN).useValue(params);
   }
   if (options.skipDatabaseRoleGuard === true) {
     builder = builder.overrideProvider(DatabaseRoleGuard).useValue({});

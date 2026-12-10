@@ -173,19 +173,15 @@ export class UnitsService {
   /** `PATCH` (C4): `{}` ⇒ 422; ausente ⇒ 404; sem diferença ⇒ 200 sem escrita. */
   async update(id: string, input: UpdateUnitDto): Promise<UnitResponse> {
     if (input.name === undefined && input.externalId === undefined) throw emptyUnitPatch();
-    // "Agora" é lido pelo repositório depois do lock da linha (REL-001).
-    const row = await this.repository.update(
-      id,
-      (current, now) => unitChanges(current, input, now),
-      () => this.clock.now(),
-    );
+    const now = this.clock.now();
+    const row = await this.repository.update(id, (current) => unitChanges(current, input, now));
     if (row === null) throw unitNotFound();
     return toUnit(row);
   }
 
   /** Inativação idempotente (C5; OQ-41, OQ-43): já inativa ⇒ 200 inalterada; ausente ⇒ 404. */
   async inactivate(id: string): Promise<UnitResponse> {
-    const row = await this.repository.inactivate(id, () => this.clock.now());
+    const row = await this.repository.inactivate(id, this.clock.now());
     if (row === null) throw unitNotFound();
     return toUnit(row);
   }
