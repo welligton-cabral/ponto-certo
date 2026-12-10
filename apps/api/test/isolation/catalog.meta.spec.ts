@@ -225,12 +225,15 @@ describe('catálogo: privilégios do schema auth e dos papéis da 1.3a', () => {
     expect(authTables.every((t) => isGlobalTable(t.schema, t.table))).toBe(true);
   });
 
-  it.each(['pontocerto_app', 'pontocerto_worker'])('%s: nenhum privilégio no schema auth', async (role) => {
-    await expect(schemaUsage(role, 'auth')).resolves.toBe(false);
-    for (const table of AUTH_TABLES) {
-      await expect(grantsOf(role, table), `${role} em ${table}`).resolves.toBe('');
-    }
-  });
+  it.each(['pontocerto_app', 'pontocerto_worker'])(
+    '%s: nenhum privilégio no schema auth',
+    async (role) => {
+      await expect(schemaUsage(role, 'auth')).resolves.toBe(false);
+      for (const table of AUTH_TABLES) {
+        await expect(grantsOf(role, table), `${role} em ${table}`).resolves.toBe('');
+      }
+    },
+  );
 
   it('pontocerto_auth: lê contas e clientes; DML só em oidc_payloads; SELECT em app.tenants', async () => {
     await expect(schemaUsage('pontocerto_auth', 'auth')).resolves.toBe(true);
@@ -384,7 +387,12 @@ describe('catálogo: privilégios do schema auth e dos papéis da 1.3a', () => {
  * função de manutenção só do dono.
  */
 describe('catálogo: app.access_logs e partições (1.4)', () => {
-  const RUNTIME_ROLES = ['pontocerto_app', 'pontocerto_worker', 'pontocerto_auth', 'pontocerto_ops'];
+  const RUNTIME_ROLES = [
+    'pontocerto_app',
+    'pontocerto_worker',
+    'pontocerto_auth',
+    'pontocerto_ops',
+  ];
   const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] as const;
 
   const privilegesOf = async (role: string, table: string): Promise<string> => {
@@ -442,7 +450,10 @@ describe('catálogo: app.access_logs e partições (1.4)', () => {
     const names = policiesOf('app', 'access_logs')
       .map((p) => `${p.policy}:${[...p.roles].sort().join(',')}`)
       .sort();
-    expect(names).toEqual(['ops_query:pontocerto_ops', 'tenant_isolation:pontocerto_app,pontocerto_worker']);
+    expect(names).toEqual([
+      'ops_query:pontocerto_ops',
+      'tenant_isolation:pontocerto_app,pontocerto_worker',
+    ]);
     const ops = policiesOf('app', 'access_logs').find((p) => p.policy === 'ops_query');
     expect(ops?.usingExpr).toMatch(/tenant_id = .*current_tenant_id\(\)/);
     expect(ops?.checkExpr).toMatch(/tenant_id = .*current_tenant_id\(\)/);
@@ -548,11 +559,14 @@ describe('catálogo: app.units (1.6)', () => {
     await expect(columnsWith('pontocerto_app', 'SELECT')).resolves.toEqual(COLUMNS);
   });
 
-  it.each(['pontocerto_worker', 'pontocerto_ops', 'pontocerto_auth'])('%s: nenhum privilégio', async (role) => {
-    await expect(privilegesOf(role)).resolves.toBe('');
-    await expect(columnsWith(role, 'UPDATE')).resolves.toEqual([]);
-    await expect(columnsWith(role, 'SELECT')).resolves.toEqual([]);
-  });
+  it.each(['pontocerto_worker', 'pontocerto_ops', 'pontocerto_auth'])(
+    '%s: nenhum privilégio',
+    async (role) => {
+      await expect(privilegesOf(role)).resolves.toBe('');
+      await expect(columnsWith(role, 'UPDATE')).resolves.toEqual([]);
+      await expect(columnsWith(role, 'SELECT')).resolves.toEqual([]);
+    },
+  );
 
   it('CHECKs nomeados de status, tamanho e coerência da inativação', async () => {
     const checks = await h.migrator.$queryRaw<{ name: string; definition: string }[]>`
