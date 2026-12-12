@@ -1,6 +1,6 @@
 # Ponto Certo
 
-[![CI](https://github.com/WellDev-php/ponto-certo/actions/workflows/ci.yml/badge.svg)](https://github.com/WellDev-php/ponto-certo/actions/workflows/ci.yml)
+[![CI](https://github.com/welligton-cabral/ponto-certo/actions/workflows/ci.yml/badge.svg)](https://github.com/welligton-cabral/ponto-certo/actions/workflows/ci.yml)
 
 API de **ponto eletrônico por aplicativo (REP-P)** para empresas brasileiras, pensada para a
 **Portaria 671/2021** e para a **LGPD** desde a primeira linha: cada empresa cliente (tenant) é
